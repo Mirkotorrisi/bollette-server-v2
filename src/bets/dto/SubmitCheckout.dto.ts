@@ -11,6 +11,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { results, ResultType } from '../types';
+import { BetMode, betModes } from 'src/common/bet-mode';
 
 export class SubmitCheckoutDto {
   @IsNotEmpty()
@@ -28,6 +29,23 @@ export class SubmitCheckoutDto {
   @Type(() => BetDto)
   @IsArray()
   ticket: BetDto[];
+
+  @IsOptional()
+  @IsIn(betModes)
+  @ApiProperty({
+    description: `Bet context: ${betModes.join(', ')} (default GLOBAL)`,
+    required: false,
+    enum: betModes,
+  })
+  mode?: BetMode;
+
+  @IsOptional()
+  @IsNumber()
+  @ApiProperty({
+    description: 'League id or survivor tournament id (required unless mode is GLOBAL)',
+    required: false,
+  })
+  context_id?: number;
 }
 
 export class BetDto {

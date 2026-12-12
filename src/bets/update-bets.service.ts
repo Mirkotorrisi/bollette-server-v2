@@ -4,13 +4,16 @@ import {
   InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { firstValueFrom, catchError } from 'rxjs';
 import { formatTeamName, RESULTS_API_URL } from 'src/championship/utils';
+import { BetMode } from 'src/common/bet-mode';
 import { Bet } from 'src/entities/bet.entity';
 import { Ticket } from 'src/entities/ticket.entity';
-import { UsersService } from 'src/users/users.service';
+import { TICKETS_SETTLED_EVENT } from 'src/survivor/survivor.service';
+import { WalletService } from 'src/wallet/wallet.service';
 import { Repository } from 'typeorm';
 
 @Injectable()
@@ -22,7 +25,8 @@ export class UpdateBetsService {
     private betRepository: Repository<Bet>,
     @InjectRepository(Ticket)
     private ticketRepository: Repository<Ticket>,
-    private userService: UsersService,
+    private walletService: WalletService,
+    private eventEmitter: EventEmitter2,
   ) {}
   @Cron(CronExpression.EVERY_10_MINUTES)
   async fetchResultsAndUpdateBets() {
@@ -50,16 +54,25 @@ export class UpdateBetsService {
       `UPDATE bolletta set status = (CASE WHEN (SELECT SUM(ticket_id) FROM bet WHERE bet.ticket_id = bolletta.ticket_id AND bet.status = 'lost') > 0 THEN 'lost' WHEN (SELECT SUM(ticket_id) FROM bet WHERE bet.ticket_id = bolletta.ticket_id) =(SELECT SUM(ticket_id) FROM bet WHERE (bet.ticket_id = bolletta.ticket_id AND bet.status = 'won')) THEN 'won' ELSE 'ongoing' END)`,
     );
     const won_tickets = await this.ticketRepository.query(
-      `SELECT ticket_id,max_win,user_id FROM bolletta WHERE (status = 'won' AND paid=FALSE)`,
+      `SELECT ticket_id,max_win,user_id,mode,context_id FROM bolletta WHERE (status = 'won' AND paid=FALSE)`,
     );
     this.logger.debug(`Found ${won_tickets?.length} won tickets`);
     await Promise.all(
-      won_tickets.map(async ({ ticket_id, max_win, user_id }) => {
-        await this.userService.incrementUserBalance(user_id, max_win);
+      won_tickets.map(async ({ ticket_id, max_win, user_id, mode, context_id }) => {
+        // paga sul portafoglio del contesto in cui la schedina è stata giocata
+        await this.walletService.credit(
+          user_id,
+          (mode as BetMode) ?? BetMode.GLOBAL,
+          context_id,
+          Number(max_win),
+        );
         await this.ticketRepository.query(
-          `UPDATE bolletta set paid = TRUE WHERE ticket_id = ${ticket_id};`,
+          `UPDATE bolletta set paid = TRUE WHERE ticket_id = ?`,
+          [ticket_id],
         );
       }),
     );
+    // notifica i moduli sociali (survivor: chiusura turni ed eliminazioni)
+    this.eventEmitter.emit(TICKETS_SETTLED_EVENT);
   }
 }

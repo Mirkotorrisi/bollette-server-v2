@@ -12,6 +12,9 @@ import { Bet } from 'src/entities/bet.entity';
 import { UpdateBetsService } from './update-bets.service';
 import { HttpModule } from '@nestjs/axios';
 import { ChampionshipService } from 'src/championship/championship.service';
+import { WalletModule } from 'src/wallet/wallet.module';
+import { LeaguesModule } from 'src/leagues/leagues.module';
+import { SurvivorModule } from 'src/survivor/survivor.module';
 
 @Module({
   imports: [
@@ -21,6 +24,9 @@ import { ChampionshipService } from 'src/championship/championship.service';
     TypeOrmModule.forFeature([User]),
     RedisModule,
     UsersModule,
+    WalletModule,
+    LeaguesModule,
+    SurvivorModule,
   ],
   controllers: [BetsController],
   providers: [

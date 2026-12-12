@@ -74,6 +74,19 @@ export class UsersController {
   }
 
   @UseInterceptors(AuthInterceptor)
+  @Post('/bonus')
+  @ApiHeader({
+    name: 'x-auth-token',
+  })
+  @ApiOperation({
+    summary:
+      'Needs auth, grants the daily bonus when balance is below threshold (once every 24h)',
+  })
+  async claimDailyBonus(@Request() req: any) {
+    return await this.usersService.claimDailyBonus(req.user?.id);
+  }
+
+  @UseInterceptors(AuthInterceptor)
   @Get('/tickets')
   @ApiHeader({
     name: 'x-auth-token',

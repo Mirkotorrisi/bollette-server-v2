@@ -2,9 +2,13 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ChampionshipService } from 'src/championship/championship.service';
 import { ChampionshipEnum } from 'src/championship/dto/GetMatches.dto';
+import { BetMode } from 'src/common/bet-mode';
 import { Bet } from 'src/entities/bet.entity';
 import { Ticket } from 'src/entities/ticket.entity';
+import { LeaguesService } from 'src/leagues/leagues.service';
+import { SurvivorService } from 'src/survivor/survivor.service';
 import { UsersService } from 'src/users/users.service';
+import { WalletService } from 'src/wallet/wallet.service';
 import { Repository } from 'typeorm';
 import { BetDto, SubmitCheckoutDto } from './dto/SubmitCheckout.dto';
 
@@ -17,6 +21,9 @@ export class BetsService {
     private ticketRepository: Repository<Ticket>,
     private userService: UsersService,
     private championshipService: ChampionshipService,
+    private walletService: WalletService,
+    private leaguesService: LeaguesService,
+    private survivorService: SurvivorService,
   ) {}
 
   getMultiplier = (ticket: BetDto[]) => {
@@ -28,10 +35,12 @@ export class BetsService {
   };
 
   async submitCheckout(
-    { betImport, ticket }: SubmitCheckoutDto,
+    { betImport, ticket, mode = BetMode.GLOBAL, context_id }: SubmitCheckoutDto,
     userId: string,
   ) {
     const ticket_id = Number(new Date().getTime().toString().substring(8));
+    if (mode !== BetMode.GLOBAL && !context_id)
+      throw new BadRequestException(`context_id is required for mode ${mode}`);
     // CHECK IF ODDS ARE CHANGED
     const championships = Array.from(
       new Set(ticket.map((bet) => bet.sport_key)),
@@ -72,15 +81,60 @@ export class BetsService {
         ticket_id,
       };
     }
-    // STORE BOLLETTA ON DB AND UPDATE USER BALANCE
-    const account_sum = await this.userService.decrementUserBalance(
+
+    // CONTEXT RULES (league window / survivor round), then debit the right wallet
+    let survivorRoundId: number | null = null;
+    let effectiveImport = betImport;
+    let contextLabel: string | undefined;
+    if (mode === BetMode.LEAGUE) {
+      const league = await this.leaguesService.assertCanBet(context_id, +userId);
+      contextLabel = league.name;
+    } else if (mode === BetMode.SURVIVOR) {
+      const { tournament, round } = await this.survivorService.assertCanPick(
+        context_id,
+        +userId,
+      );
+      if (multiplier < tournament.min_odd)
+        throw new BadRequestException(
+          `Survivor picks need a total odd of at least ${tournament.min_odd} (yours is ${multiplier.toFixed(2)})`,
+        );
+      const roundStart = new Date(round.starts_at).getTime();
+      const roundEnd = new Date(round.ends_at).getTime();
+      const outside = updatedTicket.filter((b) => {
+        const t = new Date(b.start).getTime();
+        return t < roundStart || t > roundEnd;
+      });
+      if (outside.length)
+        throw new BadRequestException(
+          `All events must take place within round ${round.round_number} (${outside
+            .map((b) => b.teams.join('-'))
+            .join(', ')} are outside)`,
+        );
+      survivorRoundId = round.id;
+      effectiveImport = 0; // giocata simbolica: nessun saldo coinvolto
+      contextLabel = tournament.name;
+    }
+
+    // STORE BOLLETTA ON DB AND UPDATE CONTEXT BALANCE
+    const balance = await this.walletService.debit(
       userId,
-      betImport,
+      mode,
+      context_id,
+      effectiveImport,
     );
-    const maxWin = (multiplier * betImport).toFixed(2);
+    const maxWin = (multiplier * effectiveImport).toFixed(2);
 
     await this.ticketRepository.query(
-      `INSERT into bolletta (ticket_id, import, max_win, user_id) VALUES ('${ticket_id}', '${betImport}', '${maxWin}','${userId}');`,
+      `INSERT INTO bolletta (ticket_id, import, max_win, user_id, mode, context_id, survivor_round_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        ticket_id,
+        effectiveImport,
+        maxWin,
+        +userId,
+        mode,
+        mode === BetMode.GLOBAL ? null : context_id,
+        survivorRoundId,
+      ],
     );
 
     const valuesToInsert = updatedTicket.map(
@@ -99,12 +153,22 @@ export class BetsService {
       [valuesToInsert],
     );
 
+    const account_sum =
+      mode === BetMode.GLOBAL
+        ? balance
+        : await this.walletService.getBalance(userId, BetMode.GLOBAL);
+
     return {
-      import: betImport,
+      import: effectiveImport,
       multiplier,
       maxWin,
       ticket_id,
       account_sum,
+      mode,
+      context_id: mode === BetMode.GLOBAL ? undefined : context_id,
+      context_label: contextLabel,
+      balance,
+      survivor_round_id: survivorRoundId ?? undefined,
     };
   }
 }

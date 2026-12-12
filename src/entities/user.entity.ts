@@ -18,4 +18,8 @@ export class User {
     default: 100,
   })
   account_sum: number;
+
+  /** Ultimo riscatto del bonus giornaliero (UTC). */
+  @Column({ type: 'datetime', nullable: true })
+  last_bonus_at: Date;
 }
