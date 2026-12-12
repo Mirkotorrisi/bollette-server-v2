@@ -94,6 +94,9 @@ All new DATETIME columns are UTC and compared with `UTC_TIMESTAMP()`, like `bet.
   Last active player wins; if everybody is eliminated in the same round or rounds run out, the highest average odd over passed rounds wins.
   The winner gets the persistent `survivor_winner` badge (`user_badge`).
 
-### Local run note
+### Runtime requirements (after the December 2026 dependency upgrade)
 
-`jsonwebtoken`'s dependency chain breaks on Node ≥ 22 (`SlowBuffer` removed); use Node 16–20 locally (the Dockerfile uses 16).
+- Node **≥ 20.19** (NestJS 12 is ESM-only and is loaded through `require(esm)`; TypeORM 1.x requires it too). The Dockerfile uses `node:22-alpine`.
+- Tests run with `NODE_OPTIONS=--experimental-vm-modules` (already set in the npm scripts): Jest 30 needs it to load ESM packages.
+- `mysql2` 3.x refuses RSA public-key retrieval without TLS by default; `app.module.ts` sets `allowPublicKeyRetrieval: true` to keep the previous behaviour. Enabling TLS on the DB connection is the better fix.
+- ESLint 10 uses the flat config in `eslint.config.js` (`.eslintrc.js` removed).

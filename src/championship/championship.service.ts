@@ -38,7 +38,7 @@ export class ChampionshipService {
 
   async getMatches(sport: ChampionshipEnum, avoidCache?: boolean) {
     this.logger.log('Get Matches');
-    const cached = await this.redis.get(sport);
+    const cached = (await this.redis.get(sport)) as string | null;
 
     if (cached && !avoidCache) {
       this.redis.set('bet_list_eternal', cached);

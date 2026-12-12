@@ -276,7 +276,7 @@ export class SurvivorService {
       );
       for (const t of running) await this.processTournament(t.id);
     } catch (err) {
-      this.logger.error('Error while processing survivor tournaments', err?.stack);
+      this.logger.error('Error while processing survivor tournaments', (err as Error)?.stack);
     }
   }
 

@@ -10,7 +10,8 @@ export interface Ctx {
   logger: Logger;
 }
 
-const getBettingRound = (nextRoundTarget: string) => ({
+// tipizzato come any: la configurazione annidata non è assegnabile a StateNodeConfig<Ctx> con xstate 4.38 / TS 6
+const getBettingRound = (nextRoundTarget: string): any => ({
   initial: 'startRound',
   states: {
     startRound: {

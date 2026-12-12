@@ -36,6 +36,9 @@ import { UsersModule } from './users/users.module';
       type: 'mysql',
       url: process.env.DATABASE_URL,
       password: process.env.MYSQL_PASSWORD,
+      // mysql2 >= 3.x rifiuta per default il recupero della chiave RSA (caching_sha2_password) senza TLS;
+      // manteniamo il comportamento precedente. Meglio ancora: abilitare TLS sulla connessione al DB.
+      extra: { allowPublicKeyRetrieval: true },
       entities: [
         User,
         Ticket,

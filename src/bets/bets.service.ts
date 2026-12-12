@@ -47,8 +47,11 @@ export class BetsService {
     );
     const list = await Promise.all(
       championships.map(
-        async (sport_key: ChampionshipEnum) =>
-          await this.championshipService.getMatches(sport_key, true),
+        async (sport_key) =>
+          await this.championshipService.getMatches(
+            sport_key as ChampionshipEnum,
+            true,
+          ),
       ),
     );
     const flatList = list.flatMap((l) => l);
