@@ -1,5 +1,5 @@
 # Building layer
-FROM node:22-alpine AS development
+FROM node:26-alpine AS development
 
 WORKDIR /app
 
@@ -23,7 +23,7 @@ COPY . .
 RUN npm run build
 
 # Runtime (production) layer
-FROM node:22-alpine AS production
+FROM node:26-alpine AS production
 
 
 WORKDIR /app
